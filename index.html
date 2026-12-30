@@ -1032,18 +1032,15 @@
 
     function formatSensesToMeaning(senses) {
       if (!Array.isArray(senses) || senses.length === 0) return '（待補充解釋）';
-      const parts = senses
-        .map(s => ({
-          en: String(s?.en || '').trim(),
-          zh: String(s?.zh || '').trim()
-        }))
-        .filter(s => s.en || s.zh)
-        .map((s, idx) => {
-          if (s.en && s.zh) return `${idx + 1}.${s.en}(${s.zh})`;
-          if (s.en) return `${idx + 1}.${s.en}`;
-          return `${idx + 1}.${s.zh}`;
-        });
-      return parts.length > 0 ? parts.join(' ') : '（待補充解釋）';
+      const valid = senses
+        .map(s => ({ en: String(s?.en || '').trim(), zh: String(s?.zh || '').trim() }))
+        .filter(s => s.en || s.zh);
+      if (valid.length === 0) return '（待補充解釋）';
+      if (valid.length === 1 && !valid[0].en && valid[0].zh) return valid[0].zh;
+      return valid.map((s, idx) => {
+        if (s.en && s.zh) return `${idx + 1}.${s.en}(${s.zh})`;
+        return `${idx + 1}.${s.en || s.zh}`;
+      }).join(' ');
     }
 
     function normalizeSensesArray(rawSenses) {
@@ -2604,12 +2601,15 @@
       document.getElementById('quiz-tts-btn').classList.remove('hidden');
 
       const modeHint = quizConfig.mode === 'spelling' ? '（拼字長間隔）' : '';
-      const exampleHtml = (qItem.generatedSentence || w.exampleEn)
+      const displaySentenceEn = qItem.generatedSentence || w.exampleEn;
+      const displaySentenceZh = qItem.generatedSentence ? (qItem.sentenceZh || '') : (w.exampleZh || '');
+      const exampleHtml = displaySentenceEn
         ? `<div class="mt-2 pt-2 border-t border-black/10 text-xs space-y-0.5">
-             <div class="font-medium">${escapeHtml(qItem.generatedSentence || w.exampleEn)}</div>
-             ${(qItem.sentenceZh || w.exampleZh) ? `<div class="opacity-80">${escapeHtml(qItem.sentenceZh || w.exampleZh)}</div>` : ''}
+             <div class="font-medium">${escapeHtml(displaySentenceEn)}</div>
+             ${displaySentenceZh ? `<div class="opacity-80">${escapeHtml(displaySentenceZh)}</div>` : ''}
            </div>`
         : '';
+
 
       const aiDetailHtml = explanationText
         ? `<div class="mt-2 p-2.5 rounded-lg bg-white/80 border border-black/10 text-xs leading-relaxed">
