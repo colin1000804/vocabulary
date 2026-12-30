@@ -645,16 +645,6 @@
           <div id="form-senses-container" class="space-y-3"></div>
         </div>
 
-        <div class="space-y-2">
-          <div>
-            <label for="form-example-en" class="block text-xs font-bold text-slate-700 mb-1">英文例句（用於語境填空測驗）</label>
-            <textarea id="form-example-en" rows="2" placeholder="We accomplished the mission ahead of schedule." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500"></textarea>
-          </div>
-          <div>
-            <label for="form-example-zh" class="block text-xs font-bold text-slate-700 mb-1">例句中文翻譯</label>
-            <input type="text" id="form-example-zh" placeholder="我們提前完成了這項任務。" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500" />
-          </div>
-        </div>
         <div>
           <label for="form-collocations" class="block text-xs font-bold text-slate-700 mb-1">常用搭配詞 (Collocations，用逗號或換行分隔)</label>
           <textarea id="form-collocations" rows="2" placeholder="accomplish a goal (達成目標), accomplish a task (完成任務)" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brand-500"></textarea>
@@ -1710,18 +1700,6 @@
       return activeListId !== 'ALL' ? activeListId : (appData.lists[0]?.id || 'list-default');
     }
 
-    function openWordFormModal(editWordObj = null) {
-      if (appData.lists.length === 0) {
-        appData.lists.push({ id: 'list-default', name: '預設單字本', parentId: null });
-        saveAppData(); renderAllListsUI();
-      }
-      populateHierarchicalListSelect(document.getElementById('form-list-select'), editWordObj ? editWordObj.listId : getDefaultTargetListId());
-      document.getElementById('form-ai-generated-flag').value = 'false';
-
-      if (editWordObj) {
-        document.getElementById('word-form-title').textContent = '編輯單字（儲存後將標記為已審核）';
-        document.getElementById('form-word-id').value = editWordObj.id;
-        document.getElementById('form-word-input').value = editWordObj.word;
     function createSenseRowElement(sense = {}, idx = 0) {
       const div = document.createElement('div');
       div.className = 'sense-row p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2';
@@ -1897,89 +1875,6 @@
       }
     }
 
-    async function autoGenerateWordDetails() {
-      const word = document.getElementById('form-word-input').value.trim();
-      if (!word) return showToast('請先輸入英文單字！', 'warning');
-      if (!getApiKey()) return showToast('尚未設定 Gemini API Key，請先至「設定與匯入」填寫金鑰', 'warning');
-
-      const btn = document.getElementById('btn-ai-autofill');
-      const originalHtml = btn.innerHTML;
-      btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> 生成中...`;
-
-      try {
-        const prompt = `針對英文單字 "${word}"，回傳繁體中文學習資料的 JSON 物件（精簡扼要）：{"pos":"詞性縮寫如 v. / n. / adj. / adv.","meaning":"繁體中文解釋","exampleEn":"包含該單字的實用英文例句","exampleZh":"例句繁體中文翻譯","collocations":["搭配詞1 (中文)","搭配詞2 (中文)"],"phrases":["實用片語1 (中文)"],"derivatives":["衍生字1 (詞性. 中文)"]}`;
-        const result = await callGeminiJSON(prompt, 14000);
-        document.getElementById('form-pos-input').value = result.pos || '';
-        document.getElementById('form-meaning-input').value = result.meaning || '';
-        document.getElementById('form-example-en').value = result.exampleEn || '';
-        document.getElementById('form-example-zh').value = result.exampleZh || '';
-        document.getElementById('form-collocations').value = (result.collocations || []).join(', ');
-        document.getElementById('form-phrases').value = (result.phrases || []).join('\n');
-        document.getElementById('form-derivatives').value = (result.derivatives || []).join(', ');
-        document.getElementById('form-ai-generated-flag').value = 'true';
-        showToast(`已完成「${word}」的 AI 補全`, 'success');
-      } catch (err) {
-        showToast(`AI 生成失敗：${err.message}`, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
-      }
-    }
-
-    function openBatchModal() {
-      if (!getApiKey()) { showToast('請先至「設定與匯入」填入 Gemini API Key', 'warning'); switchTab('settings'); return; }
-      if (appData.lists.length === 0) { appData.lists.push({ id: 'list-default', name: '預設單字本', parentId: null }); saveAppData(); renderAllListsUI(); }
-      populateHierarchicalListSelect(document.getElementById('batch-list-select'), getDefaultTargetListId());
-      document.getElementById('batch-words-input').value = '';
-      document.getElementById('batch-progress-box').classList.add('hidden');
-      openModal('modal-batch-words');
-    }
-
-    async function executeBatchAiGenerate() {
-      const raw = document.getElementById('batch-words-input').value;
-      const targetListId = document.getElementById('batch-list-select').value;
-      const uniqueMap = new Map();
-      raw.split(/[,，\n\r]+/).map(s => s.trim()).filter(Boolean).forEach(w => { if (!uniqueMap.has(w.toLowerCase())) uniqueMap.set(w.toLowerCase(), w); });
-
-      const allInputWords = Array.from(uniqueMap.values()).slice(0, 15);
-      if (allInputWords.length === 0) return showToast('請至少輸入一個英文單字', 'warning');
-
-      const existingInTarget = new Set(appData.words.filter(w => w.listId === targetListId).map(w => w.word.toLowerCase()));
-      const skippedDuplicates = allInputWords.filter(w => existingInTarget.has(w.toLowerCase()));
-      const wordsToQuery = allInputWords.filter(w => !existingInTarget.has(w.toLowerCase()));
-
-      if (wordsToQuery.length === 0) return showToast(`這 ${skippedDuplicates.length} 個單字在目標清單中皆已存在`, 'info');
-
-      const btn = document.getElementById('btn-batch-run');
-      const progressBox = document.getElementById('batch-progress-box');
-      const progressText = document.getElementById('batch-progress-text');
-      btn.disabled = true;
-      progressBox.classList.remove('hidden');
-      progressText.textContent = `正在生成 ${wordsToQuery.length} 個新單字（已略過 ${skippedDuplicates.length} 個重複字）...`;
-
-      try {
-        const prompt = `針對以下英文單字清單：${JSON.stringify(wordsToQuery)}，為每個單字提供精簡繁體中文學習資料，嚴格回傳 JSON 陣列：[{"word":"單字原形","pos":"詞性縮寫","meaning":"繁體中文解釋","exampleEn":"實用英文例句","exampleZh":"例句中文翻譯","collocations":["搭配詞1 (中文)"],"phrases":["實用片語1 (中文)"],"derivatives":["衍生字1 (詞性. 中文)"]}]`;
-        const results = await callGeminiJSON(prompt, 22000);
-        if (!Array.isArray(results)) throw new Error('回傳格式非陣列');
-
-        let added = 0;
-        const returnedLowerSet = new Set();
-        results.forEach((item, idx) => {
-          if (!item.word || !item.meaning) return;
-          const cleanWord = String(item.word).trim();
-          const lower = cleanWord.toLowerCase();
-          returnedLowerSet.add(lower);
-          if (existingInTarget.has(lower)) return;
-          existingInTarget.add(lower);
-
-          appData.words.unshift({
-            id: `w-${Date.now()}-${idx}`, listId: targetListId, word: cleanWord,
-            pos: String(item.pos || '').trim(), meaning: String(item.meaning || '').trim(),
-            exampleEn: String(item.exampleEn || '').trim(), exampleZh: String(item.exampleZh || '').trim(),
-            collocations: Array.isArray(item.collocations) ? item.collocations.map(String) : [],
-            phrases: Array.isArray(item.phrases) ? item.phrases.map(String) : [],
-            derivatives: Array.isArray(item.derivatives) ? item.derivatives.map(String) : [],
     function extractSensesFromAiResult(item) {
       const normalized = normalizeSensesArray(item?.senses);
       if (normalized.length > 0) return normalized;
@@ -2453,71 +2348,6 @@
       return { masked, matched };
     }
 
-function maskChineseMeaningInSentence(sentenceZh, meaningStr) {
-      if (!sentenceZh) return '';
-      if (!meaningStr) return sentenceZh;
-      let masked = sentenceZh;
-      const tokens = meaningStr
-        .split(/[,，、；;（）()\s/]+/)
-        .map(s => s.trim())
-        .filter(s => s.length >= 2)
-        .sort((a, b) => b.length - a.length);
-
-      tokens.forEach(token => {
-        masked = masked.replace(new RegExp(escapeRegExp(token), 'g'), ' ______ ');
-      });
-      return masked;
-    }
-
-    function fetchOrReuseClozeSentence(qItem) {
-      if (!qItem.options || qItem.options.length === 0) {
-        qItem.options = shuffleArray([qItem.wordObj.word, ...buildEnglishDistractors(qItem.wordObj, 3)]);
-      }
-
-      if (qItem.generatedSentence) {
-        return Promise.resolve({
-          sentenceEn: qItem.generatedSentence,
-          sentenceZh: qItem.sentenceZh,
-          sentenceZhHint: qItem.sentenceZhHint || maskChineseMeaningInSentence(qItem.sentenceZh, qItem.wordObj.meaning),
-          explanation: qItem.explanation,
-          isAiGenerated: qItem.isAiSentence
-        });
-      }
-      if (qItem.prefetchPromise) return qItem.prefetchPromise;
-
-      const targetWord = qItem.wordObj;
-      const distractors = qItem.options.filter(opt => opt.toLowerCase() !== targetWord.word.trim().toLowerCase());
-
-      const promise = (async () => {
-        if (getApiKey() && navigator.onLine) {
-          try {
-            const prompt = `針對英文單字 "${targetWord.word}"（詞性：${targetWord.pos}，中文：${targetWord.meaning}），造一個自然的英文例句（必須直接包含原形拼字 "${targetWord.word}"）。這題的另外三個干擾選項是：${distractors.join('、')}。請同時提供「完整中文翻譯 sentenceZh」以及「提示用挖空翻譯 sentenceZhHint」（將 sentenceZh 中對應 "${targetWord.word}" 意思的中文詞彙替換成 ____，避免直接洩漏答案）。並在 explanation 中簡明解釋為何本句語意適合 "${targetWord.word}"，並逐一點出其他三個干擾選項的中文意思與不符句意的原因（總長約 70～120 字，繁體中文）。回傳 JSON：{"sentenceEn":"包含該單字原形的英文句子","sentenceZh":"句子的完整繁體中文翻譯","sentenceZhHint":"將目標單字對應中文替換成 ____ 的提示翻譯","explanation":"正解理由與其他三個選項的排除解析"}`;
-            const aiRes = await callGeminiJSON(prompt, 12000);
-            if (aiRes.sentenceEn && buildClozeMaskedSentence(aiRes.sentenceEn, targetWord.word).matched) {
-              qItem.generatedSentence = aiRes.sentenceEn;
-              qItem.sentenceZh = aiRes.sentenceZh || '';
-              qItem.sentenceZhHint = (aiRes.sentenceZhHint && aiRes.sentenceZhHint.includes('_'))
-                ? aiRes.sentenceZhHint
-                : maskChineseMeaningInSentence(qItem.sentenceZh, targetWord.meaning);
-              qItem.explanation = aiRes.explanation || '';
-              qItem.isAiSentence = true;
-              return {
-                sentenceEn: qItem.generatedSentence,
-                sentenceZh: qItem.sentenceZh,
-                sentenceZhHint: qItem.sentenceZhHint,
-                explanation: qItem.explanation,
-                isAiGenerated: true
-              };
-            }
-          } catch (_) {}
-        }
-
-        if (targetWord.exampleEn && buildClozeMaskedSentence(targetWord.exampleEn, targetWord.word).matched) {
-          qItem.generatedSentence = targetWord.exampleEn;
-          qItem.sentenceZh = targetWord.exampleZh || '';
-          qItem.sentenceZhHint = maskChineseMeaningInSentence(qItem.sentenceZh, targetWord.meaning);
-        } else {
-          qItem.generatedSentence = `Choose the English word that means "${targetWord.meaning}" (${targetWord.pos || 'word'}): ${targetWord.word}.`;
     function maskChineseMeaningInSentence(sentenceZh, meaningStr, senses = []) {
       if (!sentenceZh) return '';
       let sourceStr = '';
@@ -2926,7 +2756,6 @@ function maskChineseMeaningInSentence(sentenceZh, meaningStr) {
         localStorage.setItem(STORAGE_KEYS.MODEL, savedModel);
       }
 
-      document.getElementById('gemini-api-key-input').value = key;
       document.getElementById('gemini-api-key-input').value = key;
       renderModelSelectOptions(savedModel);
       document.getElementById('new-model-input-group').classList.add('hidden');
